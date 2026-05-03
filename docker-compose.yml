@@ -1,0 +1,80 @@
+services:
+  clickhouse:
+    image: clickhouse/clickhouse-server:latest
+    ports:
+      - "8123:8123"
+      - "9000:9000"
+    environment:
+      CLICKHOUSE_DB: signalpilot
+      CLICKHOUSE_USER: default
+      CLICKHOUSE_PASSWORD: ""
+    volumes:
+      - clickhouse-data:/var/lib/clickhouse
+
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:latest
+    command: ["--config=/etc/otelcol-contrib/config.yaml"]
+    ports:
+      - "4317:4317"
+      - "4318:4318"
+    volumes:
+      - ./infra/docker/otel-collector.yaml:/etc/otelcol-contrib/config.yaml:ro
+    depends_on:
+      - clickhouse
+
+  api:
+    build:
+      context: .
+      dockerfile: services/api/Dockerfile
+    environment:
+      PORT: "4000"
+      CLICKHOUSE_URL: http://clickhouse:8123
+      CLICKHOUSE_DATABASE: signalpilot
+      CLICKHOUSE_USER: default
+      CLICKHOUSE_PASSWORD: ""
+      # Optional — set to enable LLM-generated conclusions.
+      # Any OpenAI-compatible provider is supported (OpenAI, Ollama, etc.)
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_BASE_URL: ${LLM_BASE_URL:-}
+      LLM_MODEL: ${LLM_MODEL:-}
+    ports:
+      - "4000:4000"
+    depends_on:
+      - clickhouse
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    environment:
+      NEXT_PUBLIC_SIGNALPILOT_API_URL: http://localhost:4000
+    ports:
+      - "3000:3000"
+    depends_on:
+      - api
+
+  mcp:
+    build:
+      context: .
+      dockerfile: services/mcp/Dockerfile
+    environment:
+      SIGNALPILOT_API_URL: http://api:4000
+    depends_on:
+      - api
+    stdin_open: true
+
+  demo-app:
+    build:
+      context: .
+      dockerfile: examples/demo-app/Dockerfile
+    environment:
+      PORT: "8080"
+      OTEL_SERVICE_NAME: signalpilot-demo-checkout
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+    ports:
+      - "8080:8080"
+    depends_on:
+      - otel-collector
+
+volumes:
+  clickhouse-data:

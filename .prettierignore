@@ -1,0 +1,6 @@
+pnpm-lock.yaml
+*.tsbuildinfo
+.next/
+dist/
+build/
+coverage/

@@ -53,16 +53,6 @@ services:
     depends_on:
       - api
 
-  mcp:
-    build:
-      context: .
-      dockerfile: services/mcp/Dockerfile
-    environment:
-      SIGNALPILOT_API_URL: http://api:4000
-    depends_on:
-      - api
-    stdin_open: true
-
   demo-app:
     build:
       context: .
